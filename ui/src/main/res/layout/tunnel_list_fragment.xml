@@ -193,6 +193,8 @@
                 tools:itemCount="12"
                 tools:listitem="@layout/tunnel_list_item" />
 
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
