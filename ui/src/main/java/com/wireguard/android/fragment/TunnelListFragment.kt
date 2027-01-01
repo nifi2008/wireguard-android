@@ -17,6 +17,8 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.animation.Animation
 import android.view.animation.AnimationUtils
 import android.widget.Toast
@@ -48,6 +50,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import com.wireguard.android.util.QuantityFormatter
 
 /**
  * Fragment containing a list of known WireGuard tunnels. It allows creating and deleting tunnels.
@@ -57,6 +61,10 @@ class TunnelListFragment : BaseFragment() {
     private var actionMode: ActionMode? = null
     private var backPressedCallback: OnBackPressedCallback? = null
     private var binding: TunnelListFragmentBinding? = null
+    private var searchQuery = ""
+    private var previousRx = 0L
+    private var previousTx = 0L
+    private var previousSampleAt = 0L
     private val tunnelFileImportResultLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { data ->
         if (data == null) return@registerForActivityResult
         val activity = activity ?: return@registerForActivityResult
@@ -188,8 +196,22 @@ class TunnelListFragment : BaseFragment() {
                 }
                 bottomSheet.showNow(childFragmentManager, "BOTTOM_SHEET")
             }
+            searchInput.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim()?.lowercase().orEmpty()
+                    tunnelList.adapter?.notifyDataSetChanged()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
             executePendingBindings()
             snackbarUpdateShower.attach(mainContainer, createFab)
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (true) {
+                updateDashboard()
+                delay(1000)
+            }
         }
         backPressedCallback = requireActivity().onBackPressedDispatcher.addCallback(this) { actionMode?.finish() }
         backPressedCallback?.isEnabled = false
@@ -216,6 +238,50 @@ class TunnelListFragment : BaseFragment() {
         }
     }
 
+    private suspend fun updateDashboard() {
+        val currentBinding = binding ?: return
+        if (!isAdded) return
+        try {
+            val activeTunnels = Application.getTunnelManager().getTunnels().filter {
+                it.state == com.wireguard.android.backend.Tunnel.State.UP
+            }
+            var rx = 0L
+            var tx = 0L
+            var latestHandshake = 0L
+            for (tunnel in activeTunnels) {
+                val stats = tunnel.getStatisticsAsync()
+                rx += stats.totalRx()
+                tx += stats.totalTx()
+                for (peerKey in stats.peers()) {
+                    val peerStats = stats.peer(peerKey)
+                    if (peerStats != null && peerStats.latestHandshakeEpochMillis > latestHandshake)
+                        latestHandshake = peerStats.latestHandshakeEpochMillis
+                }
+            }
+            val now = android.os.SystemClock.elapsedRealtime()
+            val elapsed = if (previousSampleAt == 0L) 1000L else (now - previousSampleAt).coerceAtLeast(1L)
+            val downRate = if (previousSampleAt == 0L) 0L else ((rx - previousRx).coerceAtLeast(0L) * 1000L) / elapsed
+            val upRate = if (previousSampleAt == 0L) 0L else ((tx - previousTx).coerceAtLeast(0L) * 1000L) / elapsed
+            previousRx = rx
+            previousTx = tx
+            previousSampleAt = now
+            currentBinding.dashboardStatus.text = if (activeTunnels.isEmpty())
+                getString(R.string.dashboard_idle)
+            else
+                getString(R.string.dashboard_connected, activeTunnels.size)
+            currentBinding.dashboardDownloadSpeed.text = getString(R.string.dashboard_rate, QuantityFormatter.formatBytes(downRate))
+            currentBinding.dashboardUploadSpeed.text = getString(R.string.dashboard_rate, QuantityFormatter.formatBytes(upRate))
+            currentBinding.dashboardDownloadTotal.text = QuantityFormatter.formatBytes(rx)
+            currentBinding.dashboardUploadTotal.text = QuantityFormatter.formatBytes(tx)
+            currentBinding.dashboardHistory.text = if (latestHandshake == 0L)
+                getString(R.string.dashboard_no_handshake)
+            else
+                getString(R.string.dashboard_handshake, QuantityFormatter.formatEpochAgo(latestHandshake))
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to refresh dashboard statistics", e)
+        }
+    }
+
     private fun onTunnelDeletionFinished(count: Int, throwable: Throwable?) {
         val message: String
         val ctx = activity ?: Application.get()
@@ -237,7 +303,11 @@ class TunnelListFragment : BaseFragment() {
         binding!!.rowConfigurationHandler = object : RowConfigurationHandler<TunnelListItemBinding, ObservableTunnel> {
             override fun onConfigureRow(binding: TunnelListItemBinding, item: ObservableTunnel, position: Int) {
                 binding.fragment = this@TunnelListFragment
+                binding.root.visibility = if (searchQuery.isEmpty() || item.name.lowercase().contains(searchQuery)) View.VISIBLE else View.GONE
                 binding.root.setOnClickListener {
+                    binding.root.animate().scaleX(0.985f).scaleY(0.985f).setDuration(80).withEndAction {
+                        binding.root.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                    }.start()
                     if (actionMode == null) {
                         selectedTunnel = item
                     } else {
