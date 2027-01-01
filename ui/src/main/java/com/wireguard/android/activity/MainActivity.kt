@@ -18,6 +18,7 @@ import androidx.fragment.app.commit
 import com.wireguard.android.R
 import com.wireguard.android.fragment.TunnelDetailFragment
 import com.wireguard.android.fragment.TunnelEditorFragment
+import com.wireguard.android.fragment.TunnelListFragment
 import com.wireguard.android.model.ObservableTunnel
 
 /**
@@ -81,13 +82,17 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
             R.id.menu_action_edit -> {
                 supportFragmentManager.commit {
                     replace(if (isTwoPaneLayout) R.id.detail_container else R.id.list_detail_container, TunnelEditorFragment())
-                    setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
+                    setCustomAnimations(R.anim.bubble_enter, R.anim.bubble_exit, R.anim.bubble_pop_enter, R.anim.bubble_pop_exit)
                     addToBackStack(null)
                 }
                 true
             }
             // This menu item is handled by the editor fragment.
             R.id.menu_action_save -> false
+            R.id.menu_scan_qr -> {
+                (supportFragmentManager.findFragmentByTag("LIST") as? TunnelListFragment)?.scanQrCode()
+                true
+            }
             R.id.menu_settings -> {
                 startActivity(Intent(this, SettingsActivity::class.java))
                 true
