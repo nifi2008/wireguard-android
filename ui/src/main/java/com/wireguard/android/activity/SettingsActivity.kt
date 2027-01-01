@@ -11,6 +11,8 @@ import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.commit
 import androidx.lifecycle.lifecycleScope
@@ -89,6 +91,26 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     wgQuickOnlyPrefs.forEach { it.parent?.removePreference(it) }
                 }
+            }
+            preferenceManager.findPreference<Preference>("appearance_mode")?.setOnPreferenceClickListener {
+                val values = arrayOf("System default", "Light", "Dark")
+                val prefs = requireContext().getSharedPreferences("modern_ui", android.content.Context.MODE_PRIVATE)
+                val selected = prefs.getInt("appearance_mode", 0).coerceIn(0, 2)
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.appearance_mode_dialog)
+                    .setSingleChoiceItems(values, selected) { dialog, which ->
+                        prefs.edit().putInt("appearance_mode", which).apply()
+                        val mode = when (which) {
+                            1 -> AppCompatDelegate.MODE_NIGHT_NO
+                            2 -> AppCompatDelegate.MODE_NIGHT_YES
+                            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                        }
+                        AppCompatDelegate.setDefaultNightMode(mode)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                true
             }
             preferenceManager.findPreference<Preference>("log_viewer")?.setOnPreferenceClickListener {
                 startActivity(Intent(requireContext(), LogViewerActivity::class.java))
