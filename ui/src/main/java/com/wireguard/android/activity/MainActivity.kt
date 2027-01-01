@@ -125,7 +125,7 @@ class MainActivity : BaseActivity(), FragmentManager.OnBackStackChangedListener 
             // Create and show a new detail fragment.
             fragmentManager.commit {
                 add(if (isTwoPaneLayout) R.id.detail_container else R.id.list_detail_container, TunnelDetailFragment())
-                setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
+                setCustomAnimations(R.anim.bubble_enter, R.anim.bubble_exit, R.anim.bubble_pop_enter, R.anim.bubble_pop_exit)
                 addToBackStack(null)
             }
         }
