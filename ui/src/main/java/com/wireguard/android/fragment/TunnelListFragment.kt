@@ -5,6 +5,10 @@
 package com.wireguard.android.fragment
 
 import android.content.Intent
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import android.content.res.Resources
 import android.os.Bundle
 import android.util.Log
@@ -38,10 +42,12 @@ import com.wireguard.android.util.ErrorMessages
 import com.wireguard.android.util.QrCodeFromFileScanner
 import com.wireguard.android.util.TunnelImporter
 import com.wireguard.android.widget.MultiselectableRelativeLayout
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Fragment containing a list of known WireGuard tunnels. It allows creating and deleting tunnels.
@@ -77,8 +83,71 @@ class TunnelListFragment : BaseFragment() {
         val qrCode = result.contents
         val activity = activity
         if (qrCode != null && activity != null) {
-            activity.lifecycleScope.launch { TunnelImporter.importTunnel(parentFragmentManager, qrCode) { showSnackbar(it) } }
+            activity.lifecycleScope.launch { importQrPayload(qrCode) }
         }
+    }
+
+    fun scanQrCode() {
+        qrImportResultLauncher.launch(
+            ScanOptions()
+                .setOrientationLocked(false)
+                .setBeepEnabled(false)
+                .setPrompt(getString(R.string.qr_code_hint))
+        )
+    }
+
+    private suspend fun importQrPayload(payload: String) {
+        try {
+            val trimmed = payload.trim()
+            val configText = if (trimmed.startsWith("https://", ignoreCase = true)) {
+                withContext(Dispatchers.IO) { downloadRemoteConfig(trimmed) }
+            } else {
+                trimmed
+            }
+            TunnelImporter.importTunnel(parentFragmentManager, configText) { showSnackbar(it) }
+        } catch (e: Exception) {
+            val message = getString(R.string.import_error, e.message ?: e.javaClass.simpleName)
+            Log.e(TAG, message, e)
+            showSnackbar(message)
+        }
+    }
+
+    private fun downloadRemoteConfig(address: String): String {
+        var currentUrl = URL(address)
+        for (redirect in 0..3) {
+            require(currentUrl.protocol.equals("https", ignoreCase = true)) { "Only secure HTTPS links are supported" }
+            val connection = currentUrl.openConnection() as? HttpsURLConnection
+                ?: throw IOException("The link is not a secure HTTPS address")
+            connection.connectTimeout = 12_000
+            connection.readTimeout = 12_000
+            connection.instanceFollowRedirects = false
+            try {
+                val status = connection.responseCode
+                if (status in 300..399) {
+                    val location = connection.getHeaderField("Location") ?: throw IOException("The download link redirected without a destination")
+                    currentUrl = URL(currentUrl, location)
+                    continue
+                }
+                if (status != HttpsURLConnection.HTTP_OK) throw IOException("Download failed (HTTP $status)")
+                if (connection.contentLengthLong > MAX_REMOTE_CONFIG_BYTES) throw IOException("Configuration file is larger than 1 MB")
+                val output = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_REMOTE_CONFIG_BYTES) throw IOException("Configuration file is larger than 1 MB")
+                        output.write(buffer, 0, count)
+                    }
+                }
+                return output.toString(Charsets.UTF_8.name())
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IOException("Too many HTTPS redirects")
     }
 
     private val snackbarUpdateShower = SnackbarUpdateShower(this)
@@ -114,14 +183,7 @@ class TunnelListFragment : BaseFragment() {
                             tunnelFileImportResultLauncher.launch("*/*")
                         }
 
-                        AddTunnelsSheet.REQUEST_SCAN -> {
-                            qrImportResultLauncher.launch(
-                                ScanOptions()
-                                    .setOrientationLocked(false)
-                                    .setBeepEnabled(false)
-                                    .setPrompt(getString(R.string.qr_code_hint))
-                            )
-                        }
+                        AddTunnelsSheet.REQUEST_SCAN -> scanQrCode()
                     }
                 }
                 bottomSheet.showNow(childFragmentManager, "BOTTOM_SHEET")
@@ -338,5 +400,6 @@ class TunnelListFragment : BaseFragment() {
     companion object {
         private const val CHECKED_ITEMS = "CHECKED_ITEMS"
         private const val TAG = "WireGuard/TunnelListFragment"
+        private const val MAX_REMOTE_CONFIG_BYTES = 1024 * 1024
     }
 }
