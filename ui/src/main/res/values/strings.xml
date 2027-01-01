@@ -73,7 +73,7 @@
     <string name="dashboard_download">DOWNLOAD</string>
     <string name="dashboard_upload">UPLOAD</string>
     <string name="dashboard_rate">%1$s/s</string>
-    <string name="dashboard_daily_total">Today's traffic: %1$s</string>
+    <string name="dashboard_daily_total">Daily traffic: %1$s</string>
     <string name="dashboard_history_empty">Live traffic statistics · refreshed every second</string>
     <string name="dashboard_no_handshake">No recent peer handshake</string>
     <string name="dashboard_handshake">Latest peer handshake: %1$s</string>
