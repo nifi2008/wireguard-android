@@ -162,6 +162,12 @@ class TunnelListFragment : BaseFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (true) {
+                updateDashboard()
+                delay(1000)
+            }
+        }
         if (savedInstanceState != null) {
             val checkedItems = savedInstanceState.getIntegerArrayList(CHECKED_ITEMS)
             if (checkedItems != null) {
@@ -206,12 +212,6 @@ class TunnelListFragment : BaseFragment() {
             })
             executePendingBindings()
             snackbarUpdateShower.attach(mainContainer, createFab)
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            while (true) {
-                updateDashboard()
-                delay(1000)
-            }
         }
         backPressedCallback = requireActivity().onBackPressedDispatcher.addCallback(this) { actionMode?.finish() }
         backPressedCallback?.isEnabled = false
@@ -273,7 +273,19 @@ class TunnelListFragment : BaseFragment() {
             currentBinding.dashboardUploadSpeed.text = getString(R.string.dashboard_rate, QuantityFormatter.formatBytes(upRate))
             currentBinding.dashboardDownloadTotal.text = QuantityFormatter.formatBytes(rx)
             currentBinding.dashboardUploadTotal.text = QuantityFormatter.formatBytes(tx)
-            currentBinding.dashboardHistory.text = if (latestHandshake == 0L)
+            val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+            val prefs = requireContext().getSharedPreferences("traffic_history", android.content.Context.MODE_PRIVATE)
+            val storedDay = prefs.getString("day", "")
+            val oldTotal = if (storedDay == today) prefs.getLong("total", 0L) else 0L
+            val oldRx = if (storedDay == today) prefs.getLong("last_rx", 0L) else 0L
+            val oldTx = if (storedDay == today) prefs.getLong("last_tx", 0L) else 0L
+            val delta = if (storedDay != today || previousSampleAt == 0L) (rx + tx) else
+                ((rx - oldRx).coerceAtLeast(0L) + (tx - oldTx).coerceAtLeast(0L))
+            val dailyTotal = oldTotal + delta
+            prefs.edit().putString("day", today).putLong("total", dailyTotal)
+                .putLong("last_rx", rx).putLong("last_tx", tx).apply()
+            currentBinding.dashboardHistory.text = getString(R.string.dashboard_daily_total, QuantityFormatter.formatBytes(dailyTotal))
+            currentBinding.dashboardHandshake.text = if (latestHandshake == 0L)
                 getString(R.string.dashboard_no_handshake)
             else
                 getString(R.string.dashboard_handshake, QuantityFormatter.formatEpochAgo(latestHandshake))
