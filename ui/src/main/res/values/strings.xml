@@ -67,6 +67,8 @@
     <string name="allow_remote_control_intents_title">Allow remote control apps</string>
     <string name="allowed_ips">Allowed IPs</string>
     <string name="app_name" translatable="false">WireGuard</string>
+    <string name="scan_qr_short">Scan configuration QR code</string>
+    <string name="tunnel_profile_label">Encrypted WireGuard profile</string>
     <string name="bad_config_context">%1$s\'s %2$s</string>
     <string name="bad_config_context_top_level">%s</string>
     <string name="bad_config_error">%1$s in %2$s</string>
