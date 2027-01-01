@@ -67,6 +67,18 @@
     <string name="allow_remote_control_intents_title">Allow remote control apps</string>
     <string name="allowed_ips">Allowed IPs</string>
     <string name="app_name" translatable="false">WireGuard</string>
+    <string name="dashboard_title">Network overview</string>
+    <string name="dashboard_idle">No active tunnel</string>
+    <string name="dashboard_connected">%1$d active tunnel(s)</string>
+    <string name="dashboard_download">DOWNLOAD</string>
+    <string name="dashboard_upload">UPLOAD</string>
+    <string name="dashboard_rate">%1$s/s</string>
+    <string name="dashboard_session_total">Transferred this session: %1$s</string>
+    <string name="dashboard_history_empty">Live traffic statistics · refreshed every second</string>
+    <string name="search_tunnels">Search configurations</string>
+    <string name="appearance_mode_title">Appearance</string>
+    <string name="appearance_mode_summary">Choose light, dark or follow system appearance</string>
+    <string name="appearance_mode_dialog">Choose appearance</string>
     <string name="scan_qr_short">Scan configuration QR code</string>
     <string name="tunnel_profile_label">Encrypted WireGuard profile</string>
     <string name="bad_config_context">%1$s\'s %2$s</string>
