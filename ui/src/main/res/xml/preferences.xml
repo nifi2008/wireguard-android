@@ -4,6 +4,11 @@
   -->
 <androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="settings">
+    <Preference
+        android:key="appearance_mode"
+        android:singleLineTitle="false"
+        android:summary="@string/appearance_mode_summary"
+        android:title="@string/appearance_mode_title" />
     <com.wireguard.android.preference.VersionPreference
         android:icon="@mipmap/ic_launcher"
         android:key="version" />
